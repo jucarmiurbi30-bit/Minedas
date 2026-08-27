@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detector de Anomalías - Monedas Mexicanas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111;color:white;font-family:Arial,sans-serif;text-align:center;padding:20px}
+h1{font-size:25px}
+video{width:100%;max-width:600px;border-radius:15px;background:#000;margin-top:10px}
+button{border:0;border-radius:10px;padding:14px 20px;margin:8px;font-size:16px;font-weight:bold;background:#7657ff;color:#fff}
+button:disabled{opacity:.5}
+#resultado{margin:20px auto;padding:20px;max-width:600px;border-radius:12px;background:#222}
+#porcentaje{font-size:35px;font-weight:bold}
+canvas{display:none}
+.error{color:#ff6b6b}
+</style>
+</head>
+<body>
+<h1>🪙 Detector de Anomalías</h1>
+<p>Monedas mexicanas</p>
+
+<video id="video" autoplay playsinline muted></video>
+<br>
+<button id="iniciar">📷 Iniciar cámara</button>
+<button id="analizar" disabled>🔍 Analizar moneda</button>
+<button id="detener" disabled>⏹ Detener</button>
+
+<canvas id="canvas"></canvas>
+
+<div id="resultado">
+  <div id="porcentaje">--%</div>
+  <p id="mensaje">Coloca una moneda frente a la cámara.</p>
+</div>
+
+<div id="error" class="error"></div>
+
+<script>
+const video=document.getElementById("video");
+const canvas=document.getElementById("canvas");
+const iniciar=document.getElementById("iniciar");
+const analizar=document.getElementById("analizar");
+const detener=document.getElementById("detener");
+const porcentaje=document.getElementById("porcentaje");
+const mensaje=document.getElementById("mensaje");
+const error=document.getElementById("error");
+let stream=null;
+
+async function iniciarCamara(){
+  error.textContent="";
+  if(!window.isSecureContext){
+    error.textContent="La cámara requiere HTTPS.";
+    return;
+  }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    error.textContent="Tu navegador no permite acceso a la cámara.";
+    return;
+  }
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},
+      audio:false
+    });
+    video.srcObject=stream;
+    iniciar.disabled=true;
+    analizar.disabled=false;
+    detener.disabled=false;
+    mensaje.textContent="Cámara activa. Coloca la moneda centrada.";
+  }catch(e){
+    error.textContent="No se pudo abrir la cámara: "+e.message;
+  }
+}
+
+function detenerCamara(){
+  if(stream){
+    stream.getTracks().forEach(track=>track.stop());
+    stream=null;
+  }
+  video.srcObject=null;
+  iniciar.disabled=false;
+  analizar.disabled=true;
+  detener.disabled=true;
+  mensaje.textContent="Cámara apagada.";
+}
+
+function analizarMoneda(){
+  if(!stream)return;
+  const ctx=canvas.getContext("2d");
+  canvas.width=video.videoWidth;
+  canvas.height=video.videoHeight;
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  const imagen=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const datos=imagen.data;
+  let brillo=0,rojo=0,verde=0,azul=0;
+  const total=datos.length/4;
+
+  for(let i=0;i<datos.length;i+=4){
+    rojo+=datos[i];
+    verde+=datos[i+1];
+    azul+=datos[i+2];
+    brillo+=(datos[i]+datos[i+1]+datos[i+2])/3;
+  }
+
+  brillo/=total;
+  rojo/=total;
+  verde/=total;
+  azul/=total;
+
+  let puntuacion=100;
+
+  if(brillo<45)puntuacion-=30;
+  if(brillo>230)puntuacion-=20;
+
+  const diferenciaColor=Math.max(rojo,verde,azul)-Math.min(rojo,verde,azul);
+  if(diferenciaColor>100)puntuacion-=15;
+
+  puntuacion=Math.max(0,Math.min(100,puntuacion));
+  porcentaje.textContent=puntuacion.toFixed(0)+"%";
+
+  if(puntuacion>=80){
+    mensaje.textContent="✓ Aspecto visual aparentemente normal.";
+  }else if(puntuacion>=50){
+    mensaje.textContent="⚠ Posible anomalía visual. Revisa la moneda con mayor detalle.";
+  }else{
+    mensaje.textContent="⚠ Anomalía visual importante. Realiza otra fotografía con mejor iluminación.";
+  }
+}
+
+iniciar.addEventListener("click",iniciarCamara);
+analizar.addEventListener("click",analizarMoneda);
+detener.addEventListener("click",detenerCamara);
+</script>
+</body>
+</html>
